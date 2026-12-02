@@ -30,7 +30,7 @@ class  RegisterController extends Controller
         return $this->Register;
     }
 
-    //Method store untuk memasukkan data ke dalam database. DItest dulu di dalam mocking API apakah sudah masuk dengan membuat index baru atau belum. Jika error, perhatikan nama parameter body nya dan klik format
+    //Method store untuk memasukkan data ke dalam database.DItest dulu di dalam mocking API apakah sudah masuk dengan membuat index baru atau belum. Jika error, perhatikan nama parameter body nya dan klik format
     Public function store()
     {
         $this->Register[] = [
