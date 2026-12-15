@@ -51,16 +51,33 @@ onUnmounted(() => {
 })
 
 const handleLogin = async () => {
-  // Simulasi / Integrasi POST /api/auth/login
-  const users = JSON.parse(localStorage.getItem('lpk_users')) || []
-  const foundUser = users.find(u => u.nik === nik.value && u.password === password.value)
+  try {
+    const response = await fetch('http://127.0.0.1:8000/login', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({
+        nik: nik.value,
+        password: password.value,
+      }),
+    })
 
-  if (foundUser) {
-    localStorage.setItem('lpk_current_user', JSON.stringify(foundUser))
-    localStorage.setItem('lpk_token', 'mock-jwt-token-2026')
+    const data = await response.json()
+
+    if (!response.ok) {
+      const firstError = data.errors ? Object.values(data.errors)[0][0] : data.message
+      alert(firstError || 'NIK atau Password salah!')
+      return
+    }
+
+    localStorage.setItem('lpk_current_user', JSON.stringify(data.user))
+    localStorage.setItem('lpk_token', 'logged-in')
     router.push('/dashboard')
-  } else {
-    alert('NIK atau Password tidak sesuai! (Coba NIK: 1234567890123456, Pass: 123)')
+  } catch (error) {
+    console.error(error)
+    alert('Tidak dapat terhubung ke server backend.')
   }
 }
 </script>

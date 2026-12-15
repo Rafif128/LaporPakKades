@@ -16,19 +16,39 @@ const form = reactive({
 })
 
 const handleRegister = async () => {
-  // Simulasi / Integrasi POST /api/auth/register
-  const users = JSON.parse(localStorage.getItem('lpk_users')) || []
+  try{
+    const response = await fetch('http://127.0.0.1:8000/register',{
+      method : 'POST',
+      headers : {
+        'Content-Type' : 'application/json',
+        Accept : 'application/json',
+      },
+      body: JSON.stringify({
+        nama: form.nama,
+        tanggal_lahir: form.tgl_lahir,
+        nik: form.nik,
+        jenis_kelamin: form.jk,
+        alamat: form.alamat,
+        email: form.email || null,
+        nohp: form.telepon,
+        password: form.password,
+      }),
+    })
 
-  if (users.some(u => u.nik === form.nik)) {
-    alert('NIK sudah terdaftar! Silakan langsung login.')
-    return
+    const data = await response.json()
+
+    if(!response.ok){
+      const firstError = data.errors ? Object.values(data.errors)[0][0] : data.message
+      alert(firstError || 'Registrasi gagal!')
+      return
+    }
+
+    alert('Registrasi berhasil. SIlahakn login menggunakan NIK dan Password Anda.')
+    router.push('/login')
+  }catch(error){
+    console.error(error)
+    alert('Tidak dapat terhubung ke server Backend')
   }
-
-  users.push({ ...form })
-  localStorage.setItem('lpk_users', JSON.stringify(users))
-
-  alert('Registrasi berhasil! Silakan login menggunakan NIK dan Password Anda.')
-  router.push('/login')
 }
 </script>
 
