@@ -21,3 +21,5 @@ Route::post('/login', [LoginController::class, 'authenticate'])->name('login.aut
 
 // ROUTE DASHBOARD PENGGUNA
 Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+
+//test
