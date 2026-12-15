@@ -1,47 +1,45 @@
 <?php
 
 namespace App\Http\Controllers;
+
+use App\Models\Pengguna;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Hash;
 
-class  RegisterController extends Controller
+class RegisterController extends Controller
 {
-    //Definisi variabel yang bisa diakses di dalam class atau luar folder (Public)
-    public $Register;
-
-    //Pembuatan consstruct utnuk test traffic API apakah untuk masing masing method sudah bisa diakses dan jalan atau belum.
-    public function __construct()
+    public function index()
     {
-        for($i = 0; $i < 10; $i++){
-            $this->Register[] = [
-                'Nama' => 'Nama User ke-'.$i,
-                'TanggalLahir' => 'Tanggal Lahir User',
-                'NIK' => 'NIK User',
-                'Alamat' => 'Alamat User',
-                'Email' => 'Email User',
-                'NoHP' => 'No HP User',
-                'Password' => 'Password User',
-            ];
-        }
+        return response()->json(Pengguna::all());
     }
 
-    //Method index untuk menampilkan seluruh data | Nanti akan dikonfigurasikan dengan blade view, untuk menampilkan data dari FE
-    Public function index()
+    public function store(Request $request)
     {
-        return $this->Register;
-    }
+        $validated = $request->validate([
+            'nama' => 'required|string|max:255',
+            'tanggal_lahir' => 'required|date',
+            'nik' => 'required|string|size:16|unique:pengguna,nik',
+            'jenis_kelamin' => 'required|string',
+            'alamat' => 'required|string',
+            'email' => 'nullable|email|unique:pengguna,email',
+            'nohp' => 'required|string|max:15',
+            'password' => 'required|string|min:6',
+        ]);
 
-    //Method store untuk memasukkan data ke dalam database.DItest dulu di dalam mocking API apakah sudah masuk dengan membuat index baru atau belum. Jika error, perhatikan nama parameter body nya dan klik format
-    Public function store()
-    {
-        $this->Register[] = [
-            'Nama' => request('Nama'),
-            'TanggalLahir' => request('TanggalLahir'),
-            'NIK' => request('NIK'),
-            'Alamat' => request('Alamat'),
-            'Email' => request('Email'),
-            'NoHP' => request('NoHP'),
-            'Password' => request('Password'),
-        ];
-        return $this->Register;
+        $pengguna = Pengguna::create([
+            'nama' => $validated['nama'],
+            'tanggal_lahir' => $validated['tanggal_lahir'],
+            'nik' => $validated['nik'],
+            'jenis_kelamin' => $validated['jenis_kelamin'],
+            'alamat' => $validated['alamat'],
+            'email' => $validated['email'] ?? null,
+            'nohp' => $validated['nohp'],
+            'password' => Hash::make($validated['password']),
+        ]);
+
+        return response()->json([
+            'message' => 'Registrasi berhasil',
+            'user' => $pengguna,
+        ], 201);
     }
 }
