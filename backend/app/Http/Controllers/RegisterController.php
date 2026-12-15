@@ -39,7 +39,12 @@ class RegisterController extends Controller
 
         return response()->json([
             'message' => 'Registrasi berhasil',
-            'user' => $pengguna,
+            'user' => $pengguna->only([
+                'id_user',
+                'nama',
+                'email',
+                'role',
+            ]),
         ], 201);
     }
 }
