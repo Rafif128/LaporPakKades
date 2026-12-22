@@ -2,7 +2,12 @@
 
 namespace App\Http\Controllers;
 
-abstract class Controller
+use Illuminate\Contracts\View\View;
+
+class DashboardController extends Controller
 {
-    //
+    public function index(): View
+    {
+        return view('dashboard');
+    }
 }
