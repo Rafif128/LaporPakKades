@@ -17,6 +17,7 @@ use Illuminate\Notifications\Notifiable;
     'email',
     'nohp',
     'password',
+    'role',
 ])]
 #[Hidden([
     'password',

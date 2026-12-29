@@ -35,6 +35,7 @@ class RegisterController extends Controller
             'email' => $validated['email'] ?? null,
             'nohp' => $validated['nohp'],
             'password' => Hash::make($validated['password']),
+            'role' => 'warga',
         ]);
 
         return response()->json([
