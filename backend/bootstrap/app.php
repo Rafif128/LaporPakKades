@@ -22,6 +22,10 @@ return Application::configure(basePath: dirname(__DIR__))
             //Pengecualian CSRF agar bisa ditest MOCK di Postman, karena CSRF Token tidak bisa diakses di Postman, jadi perlu pengecualian untuk route tertentu
             'register',
             'login',
+            'Laporan',
+            'Laporan/*',
+            'berita',
+            'berita/*'
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
