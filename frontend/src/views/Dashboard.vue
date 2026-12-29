@@ -1,76 +1,120 @@
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, reactive, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 
 const router = useRouter()
-const menuOpen = ref(false)
 const currentUser = ref(null)
-const filterKategori = ref('SEMUA')
-const daftarAduan = ref([])
+const beritaList = ref([])
+const laporanList = ref([])
+const selectedKategori = ref('')
+const isLoading = ref(true)
 
-const DEFAULT_ADUAN = [
-  {
-    id: 1,
-    nik: '3277012345670001',
-    nama: 'Budi Santoso',
-    alamat: 'RT 02 / RW 04 Dusun Kidul',
-    kategori: 'ADUAN',
-    isi: 'Jalan berlubang cukup dalam di depan Balai RW 04, membahayakan pengendara motor saat hujan.',
-    status: 'Diproses',
-    tanggapan: 'Tim PUPR Desa akan melakukan penambalan minggu depan.',
-    tanggal: '2026-11-20'
-  },
-  {
-    id: 2,
-    nik: '3277012345670002',
-    nama: 'Siti Aminah',
-    alamat: 'RT 05 / RW 01 Dusun Wetan',
-    kategori: 'SARAN',
-    isi: 'Saran agar disediakan tempat sampah terpilah (organik dan anorganik) di area taman desa.',
-    status: 'Selesai',
-    tanggapan: 'Terima kasih sarannya Bu Siti, tempat sampah terpilah sudah dipasang pagi ini.',
-    tanggal: '2026-11-22'
-  },
-  {
-    id: 3,
-    nik: '3277012345670003',
-    nama: 'Ahmad Fauzi',
-    alamat: 'RT 01 / RW 03 Dusun Kulon',
-    kategori: 'ADUAN',
-    isi: 'Lampu penerangan jalan umum (PJU) di gang Melati mati total sejak 3 hari lalu.',
-    status: 'Menunggu',
-    tanggapan: '',
-    tanggal: '2026-11-25'
+// State Modal Buat Laporan
+const showModalLaporan = ref(false)
+const isSubmitting = ref(false)
+const formLaporan = reactive({
+  kategori: 'Air',
+  isi_laporan: '',
+})
+
+// State Modal Detail Berita
+const selectedBerita = ref(null)
+
+const kategoriOptions = ['Air', 'Jalan', 'Listrik', 'Lainnya']
+
+const fetchBerita = async () => {
+  try {
+    const res = await fetch('http://127.0.0.1:8000/berita', {
+      headers: { Accept: 'application/json' },
+    })
+    if (res.ok) {
+      beritaList.value = await res.json()
+    }
+  } catch (err) {
+    console.error('Gagal mengambil berita:', err)
   }
-]
+}
 
-onMounted(() => {
+const fetchLaporan = async () => {
+  try {
+    const res = await fetch('http://127.0.0.1:8000/laporan', {
+      headers: { Accept: 'application/json' },
+    })
+    if (res.ok) {
+      laporanList.value = await res.json()
+    }
+  } catch (err) {
+    console.error('Gagal mengambil laporan:', err)
+  }
+}
+
+onMounted(async () => {
   const user = JSON.parse(localStorage.getItem('lpk_current_user'))
   if (!user) {
     router.push('/login')
     return
   }
   currentUser.value = user
-
-  if (!localStorage.getItem('lpk_aduan')) {
-    localStorage.setItem('lpk_aduan', JSON.stringify(DEFAULT_ADUAN))
-  }
-  daftarAduan.value = JSON.parse(localStorage.getItem('lpk_aduan')) || []
+  await Promise.all([fetchBerita(), fetchLaporan()])
+  isLoading.value = false
 })
 
-const filteredAduan = computed(() => {
-  if (filterKategori.value === 'SEMUA') return daftarAduan.value
-  return daftarAduan.value.filter(item => item.kategori === filterKategori.value)
-})
-
-const editAduan = (id) => {
-  router.push({ path: '/aduan', query: { edit: id } })
+const toggleKategori = (kat) => {
+  selectedKategori.value = selectedKategori.value === kat ? '' : kat
 }
 
-const hapusAduan = (id) => {
-  if (!confirm('Apakah Anda yakin ingin menghapus aduan ini?')) return
-  daftarAduan.value = daftarAduan.value.filter(item => item.id !== id)
-  localStorage.setItem('lpk_aduan', JSON.stringify(daftarAduan.value))
+const filteredLaporan = computed(() => {
+  if (!selectedKategori.value) return laporanList.value
+  return laporanList.value.filter((item) => item.kategori === selectedKategori.value)
+})
+
+const submitLaporan = async () => {
+  if (!formLaporan.isi_laporan.trim()) return
+  isSubmitting.value = true
+
+  try {
+    const res = await fetch('http://127.0.0.1:8000/laporan', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({
+        id_user: currentUser.value.id_user,
+        kategori: formLaporan.kategori,
+        isi_laporan: formLaporan.isi_laporan,
+      }),
+    })
+
+    const data = await res.json()
+    if (!res.ok) {
+      alert(data.message || 'Gagal mengirim laporan')
+      return
+    }
+
+    formLaporan.isi_laporan = ''
+    formLaporan.kategori = 'Air'
+    showModalLaporan.value = false
+    await fetchLaporan()
+  } catch (err) {
+    console.error(err)
+    alert('Tidak dapat terhubung ke server.')
+  } finally {
+    isSubmitting.value = false
+  }
+}
+
+const formatTanggal = (dateStr) => {
+  if (!dateStr) return '-'
+  const d = new Date(dateStr)
+  return `${d.getDate()} - ${d.getMonth() + 1} - ${d.getFullYear()}`
+}
+
+const statusClass = (status) => {
+  if (status === 'Selesai') return 'status-selesai'
+  if (status === 'Diproses') return 'status-diproses'
+  if (status === 'Ditolak') return 'status-ditolak'
+  return 'status-menunggu'
 }
 
 const logout = () => {
@@ -81,250 +125,533 @@ const logout = () => {
 </script>
 
 <template>
-  <div class="page-layout">
+  <div class="dashboard-page">
     <!-- Navbar -->
     <header class="navbar">
-      <button class="menu-btn" @click="menuOpen = !menuOpen">&#9776;</button>
-      <h1 class="nav-title">LAPOR PAK KADES</h1>
-      <div class="user-badge">{{ currentUser?.nama || 'Warga Desa' }}</div>
+      <div class="nav-brand">LAPOR PAK KADES</div>
+      <nav class="nav-links">
+        <RouterLink to="/dashboard" class="active">DASHBOARD</RouterLink>
+        <RouterLink to="/aduan">LAPORAN SAYA</RouterLink>
+        <RouterLink to="/about">ABOUT</RouterLink>
+      </nav>
+      <button @click="logout" class="btn-logout">Keluar</button>
     </header>
 
-    <!-- Sidebar -->
-    <nav :class="['sidebar', { open: menuOpen }]">
-      <RouterLink to="/dashboard" @click="menuOpen = false">Dashboard</RouterLink>
-      <RouterLink to="/aduan" @click="menuOpen = false">Buat Aduan / Saran</RouterLink>
-      <RouterLink to="/about" @click="menuOpen = false">About Us</RouterLink>
-      <a @click="logout" class="logout-link">Keluar (Logout)</a>
-    </nav>
-
     <main class="container">
+      <!-- Sapaan -->
+      <section class="hero-greeting">
+        <h1>LAPOR PAK KADES</h1>
+        <p>Hallo, <span>{{ currentUser?.nama || 'Warga' }}</span></p>
+      </section>
+
+      <hr class="divider" />
+
       <!-- Berita Desa -->
-      <section style="margin-bottom: 40px;">
-        <h2 class="section-heading">BERITA DESA</h2>
-        <div class="news-grid">
-          <div class="news-card">
-            <img src="https://images.unsplash.com/photo-1542601906990-b4d3fb778b09?auto=format&fit=crop&w=500&q=80" alt="Kerja Bakti" />
-            <div class="news-info">
-              <h4>Kerja Bakti Minggu Bersih</h4>
-              <p>Jadwal pembersihan saluran irigasi RT 01 - RT 05.</p>
-            </div>
-          </div>
-          <div class="news-card main-news">
-            <img src="https://images.unsplash.com/photo-1517048676732-d65bc937f952?auto=format&fit=crop&w=800&q=80" alt="Musyawarah Desa" />
-            <div class="news-info">
-              <h3>Musyawarah Perencanaan Pembangunan Desa 2026</h3>
-              <p>Pemerintah desa mengundang perwakilan warga untuk membahas prioritas perbaikan jalan dan penerangan umum.</p>
-            </div>
-          </div>
-          <div class="news-card">
-            <img src="https://images.unsplash.com/photo-1581092160562-40aa08e78837?auto=format&fit=crop&w=500&q=80" alt="PJU" />
-            <div class="news-info">
-              <h4>Perbaikan PJU Tahap 2</h4>
-              <p>Pemasangan lampu jalan tenaga surya di jalan utama desa.</p>
+      <section class="section-block">
+        <h2 class="section-title">BERITA DESA</h2>
+        <div class="berita-grid">
+          <div
+            v-for="item in beritaList"
+            :key="item.id_berita"
+            class="berita-card"
+            @click="selectedBerita = item"
+          >
+            <img
+              :src="item.gambar || 'https://images.unsplash.com/photo-1542601906990-b4d3fb778b09?auto=format&fit=crop&w=500&q=80'"
+              :alt="item.judul"
+            />
+            <div class="berita-body">
+              <h3>{{ item.judul }}</h3>
+              <p>{{ item.isi }}</p>
             </div>
           </div>
         </div>
       </section>
 
-      <!-- Daftar Aduan Masyarakat -->
-      <section style="margin-bottom: 40px;">
-        <div class="section-header-flex">
-          <h2 class="section-heading" style="margin-bottom: 0;">ADUAN & SARAN MASYARAKAT</h2>
-          <select v-model="filterKategori" class="filter-select">
-            <option value="SEMUA">Semua Laporan</option>
-            <option value="ADUAN">Hanya Aduan</option>
-            <option value="SARAN">Hanya Saran</option>
-          </select>
+      <hr class="divider" />
+
+      <!-- Section Laporan -->
+      <section class="section-block">
+        <div class="laporan-header">
+          <h2 class="section-title" style="margin: 0">LAPORAN</h2>
+          <button @click="showModalLaporan = true" class="btn-buat">+ BUAT LAPORAN</button>
         </div>
 
-        <div class="aduan-grid">
-          <div
-            v-for="item in filteredAduan"
-            :key="item.id"
-            :class="['aduan-card', { 'saran-type': item.kategori === 'SARAN' }]"
+        <!-- Filter Chip -->
+        <div class="filter-bar">
+          <span class="filter-label">FILTER :</span>
+          <button
+            v-for="kat in kategoriOptions"
+            :key="kat"
+            :class="['filter-chip', { active: selectedKategori === kat }]"
+            @click="toggleKategori(kat)"
           >
-            <div>
-              <div class="card-top">
-                <span :class="['badge-type', { saran: item.kategori === 'SARAN' }]">{{ item.kategori }}</span>
-                <span :class="['badge-status', { selesai: item.status === 'Selesai' }]">{{ item.status }}</span>
-              </div>
-              <div class="aduan-meta">
-                <strong>{{ item.nama }}</strong> &bull; {{ item.alamat }}<br />
-                <small>Tanggal: {{ item.tanggal }}</small>
-              </div>
-              <p class="aduan-content">"{{ item.isi }}"</p>
-              <div v-if="item.tanggapan" class="tanggapan-box">
-                <strong>Tanggapan Kades:</strong> {{ item.tanggapan }}
-              </div>
-            </div>
-
-            <!-- Tombol Edit & Hapus khusus pemilik laporan yang berstatus Menunggu -->
-            <div v-if="currentUser?.nik === item.nik && item.status === 'Menunggu'" class="card-actions">
-              <button class="btn-edit" @click="editAduan(item.id)">Edit</button>
-              <button class="btn-delete" @click="hapusAduan(item.id)">Hapus</button>
-            </div>
-          </div>
+            {{ kat }}
+          </button>
         </div>
 
-        <div class="cta-box">
-          <p><strong>Buat aduan atau saranmu, sekarang!</strong></p>
-          <RouterLink to="/aduan" class="btn-primary">Buat sekarang</RouterLink>
+        <!-- Grid Card Laporan -->
+        <div v-if="isLoading" class="empty-state">Memuat data laporan...</div>
+        <div v-else-if="filteredLaporan.length === 0" class="empty-state">
+          Belum ada laporan untuk kategori ini.
+        </div>
+        <div v-else class="laporan-grid">
+          <div v-for="item in filteredLaporan" :key="item.id_laporan" class="laporan-card">
+            <div class="card-top">
+              <span :class="['badge-status', statusClass(item.status)]">{{ item.status }}</span>
+            </div>
+
+            <p class="laporan-isi">{{ item.isi_laporan }}</p>
+
+            <div class="laporan-meta">
+              <span>Kategori :</span>
+              <span class="badge-kategori">{{ item.kategori }}</span>
+            </div>
+
+            <div class="tanggapan-box">
+              <strong>Tanggapan Desa :</strong>
+              <p>{{ item.tanggapan_desa || 'Belum ada tanggapan dari desa.' }}</p>
+            </div>
+
+            <div class="laporan-date">{{ formatTanggal(item.created_at) }}</div>
+          </div>
         </div>
       </section>
     </main>
 
-    <footer class="footer">DESA NUSAPUTRA - SISTEM PENGADUAN ONLINE &copy; 2026</footer>
+    <!-- Footer -->
+    <footer class="footer">
+      <p>LaporPakKades &copy; 2026 — Layanan Aduan & Saran Masyarakat Online</p>
+    </footer>
+
+    <!-- Modal Buat Laporan -->
+    <div v-if="showModalLaporan" class="modal-overlay" @click.self="showModalLaporan = false">
+      <div class="modal-card">
+        <h3>Buat Laporan Baru</h3>
+        <form @submit.prevent="submitLaporan">
+          <div class="form-group">
+            <label>Kategori</label>
+            <select v-model="formLaporan.kategori" required>
+              <option v-for="kat in kategoriOptions" :key="kat" :value="kat">{{ kat }}</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Isi Laporan / Aduan</label>
+            <textarea
+              v-model="formLaporan.isi_laporan"
+              rows="4"
+              placeholder="Tuliskan keluhan atau saran Anda secara jelas..."
+              required
+            ></textarea>
+          </div>
+          <div class="modal-actions">
+            <button type="button" class="btn-batal" @click="showModalLaporan = false">Batal</button>
+            <button type="submit" class="btn-kirim" :disabled="isSubmitting">
+              {{ isSubmitting ? 'Mengirim...' : 'Kirim Laporan' }}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Modal Detail Berita -->
+    <div v-if="selectedBerita" class="modal-overlay" @click.self="selectedBerita = null">
+      <div class="modal-card">
+        <h3>{{ selectedBerita.judul }}</h3>
+        <p class="berita-date">{{ formatTanggal(selectedBerita.tanggal_publish) }}</p>
+        <p class="berita-full">{{ selectedBerita.isi }}</p>
+        <div class="modal-actions">
+          <button type="button" class="btn-kirim" @click="selectedBerita = null">Tutup</button>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
 <style scoped>
-.section-header-flex {
+.dashboard-page {
+  min-height: 100vh;
+  background-color: #f7f8f5;
   display: flex;
+  flex-direction: column;
+  color: #0d261b;
+}
+
+.navbar {
+  background-color: #406e49;
+  color: #ffffff;
+  padding: 14px 32px;
+  display: flex;
+  align-items: center;
   justify-content: space-between;
+  gap: 16px;
+}
+
+.nav-brand {
+  font-weight: 700;
+  font-size: 16px;
+  letter-spacing: 0.5px;
+}
+
+.nav-links {
+  display: flex;
+  gap: 24px;
+}
+
+.nav-links a {
+  color: #d0d4c5;
+  text-decoration: none;
+  font-size: 13.5px;
+  font-weight: 500;
+}
+
+.nav-links a.active,
+.nav-links a:hover {
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.btn-logout {
+  background: #dc2626;
+  color: #ffffff;
+  border: none;
+  padding: 7px 16px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-logout:hover {
+  background: #b91c1c;
+}
+
+.container {
+  max-width: 1120px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 28px 20px 48px;
+  flex: 1;
+}
+
+.hero-greeting {
+  text-align: center;
+  padding: 12px 0 20px;
+}
+
+.hero-greeting h1 {
+  color: #0d261b;
+  font-size: 28px;
+  font-weight: 700;
+  margin: 0 0 6px;
+}
+
+.hero-greeting p {
+  color: #406e49;
+  font-size: 15px;
+  margin: 0;
+}
+
+.hero-greeting span {
+  font-weight: 700;
+}
+
+.divider {
+  border: none;
+  border-top: 1px solid #d0d4c5;
+  margin: 24px 0;
+}
+
+.section-title {
+  text-align: center;
+  color: #0d261b;
+  font-size: 20px;
+  font-weight: 700;
+  margin: 0 0 20px;
+}
+
+.berita-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 18px;
+}
+
+.berita-card {
+  background: #ffffff;
+  border: 1px solid #d0d4c5;
+  border-radius: 14px;
+  overflow: hidden;
+  cursor: pointer;
+  transition: transform 0.2s, box-shadow 0.2s;
+}
+
+.berita-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 10px 22px rgba(13, 38, 27, 0.08);
+}
+
+.berita-card img {
+  width: 100%;
+  height: 150px;
+  object-fit: cover;
+}
+
+.berita-body {
+  padding: 14px 16px;
+}
+
+.berita-body h3 {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: #0d261b;
+  margin: 0 0 6px;
+}
+
+.berita-body p {
+  font-size: 12.5px;
+  color: #5c6b63;
+  margin: 0;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.laporan-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 18px;
+}
+
+.btn-buat {
+  background: #406e49;
+  color: #ffffff;
+  border: none;
+  padding: 10px 18px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-buat:hover {
+  background: #0d261b;
+}
+
+.filter-bar {
+  display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 10px;
-  margin-bottom: 18px;
+  margin-bottom: 22px;
 }
-.filter-select {
-  padding: 8px 14px;
+
+.filter-label {
+  background: #e5e8dc;
+  color: #0d261b;
+  padding: 7px 14px;
   border-radius: 8px;
-  border: 1px solid #9ca3af;
-  background: #fff;
+  font-size: 12.5px;
   font-weight: 600;
 }
-.news-grid {
+
+.filter-chip {
+  background: #e5e8dc;
+  color: #0d261b;
+  border: none;
+  padding: 7px 18px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.2s, color 0.2s;
+}
+
+.filter-chip.active {
+  background: #406e49;
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.laporan-grid {
   display: grid;
-  grid-template-columns: 1fr 1.8fr 1fr;
+  grid-template-columns: repeat(3, 1fr);
   gap: 18px;
 }
-.news-card {
-  background: #3f3838;
-  color: #fff;
-  border-radius: 12px;
-  overflow: hidden;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
-}
-.news-card img {
-  width: 100%;
-  height: 160px;
-  object-fit: cover;
-}
-.main-news img {
-  height: 200px;
-}
-.news-info {
-  padding: 14px;
-}
-.news-info h3, .news-info h4 {
-  margin-bottom: 6px;
-  color: #bbf7d0;
-}
-.news-info p {
-  font-size: 0.85rem;
-  color: #e5e7eb;
-}
-.aduan-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
-  gap: 20px;
-}
-.aduan-card {
-  background: #fff;
-  border-radius: 12px;
-  padding: 18px;
-  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.08);
-  border-top: 5px solid var(--primary-green);
+
+.laporan-card {
+  background: #ffffff;
+  border: 1px solid #d0d4c5;
+  border-radius: 14px;
+  padding: 16px;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
+  gap: 10px;
 }
-.aduan-card.saran-type {
-  border-top-color: #0284c7;
-}
-.card-top {
-  display: flex;
-  justify-content: space-between;
-  margin-bottom: 10px;
-}
-.badge-type {
-  font-size: 0.75rem;
-  font-weight: bold;
-  padding: 3px 10px;
-  border-radius: 12px;
-  background: #dcfce7;
-  color: #166534;
-}
-.badge-type.saran {
-  background: #e0f2fe;
-  color: #075985;
-}
+
 .badge-status {
-  font-size: 0.75rem;
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: 11.5px;
   font-weight: 600;
-  padding: 3px 10px;
-  border-radius: 12px;
-  background: #fef3c7;
-  color: #92400e;
+  color: #ffffff;
 }
-.badge-status.selesai {
-  background: #d1fae5;
-  color: #065f46;
-}
-.aduan-meta {
-  font-size: 0.82rem;
-  color: var(--text-muted);
-  margin-bottom: 10px;
-}
-.aduan-content {
-  font-size: 0.95rem;
+
+.status-selesai { background: #769e77; }
+.status-diproses { background: #6d9492; }
+.status-menunggu { background: #d97706; }
+.status-ditolak { background: #dc2626; }
+
+.laporan-isi {
+  font-size: 13.5px;
+  color: #0d261b;
   line-height: 1.5;
+  margin: 0;
+}
+
+.laporan-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: #5c6b63;
+}
+
+.badge-kategori {
+  background: #d0d4c5;
+  color: #0d261b;
+  padding: 2px 10px;
+  border-radius: 6px;
+  font-weight: 600;
+  font-size: 12px;
+}
+
+.tanggapan-box {
+  border-top: 1px solid #e5e8dc;
+  padding-top: 10px;
+  font-size: 12.5px;
+}
+
+.tanggapan-box strong {
+  color: #406e49;
+}
+
+.tanggapan-box p {
+  margin: 4px 0 0;
+  color: #5c6b63;
+}
+
+.laporan-date {
+  margin-top: auto;
+  font-size: 11.5px;
+  color: #6d9492;
+  font-weight: 500;
+}
+
+.empty-state {
+  text-align: center;
+  padding: 40px;
+  color: #6d9492;
+  background: #ffffff;
+  border-radius: 14px;
+  border: 1px dashed #d0d4c5;
+}
+
+.footer {
+  background: #406e49;
+  color: #ffffff;
+  text-align: center;
+  padding: 16px;
+  font-size: 13px;
+}
+
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(13, 38, 27, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  z-index: 50;
+}
+
+.modal-card {
+  background: #ffffff;
+  width: 100%;
+  max-width: 480px;
+  border-radius: 16px;
+  padding: 24px;
+}
+
+.modal-card h3 {
+  margin: 0 0 16px;
+  color: #0d261b;
+}
+
+.form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
   margin-bottom: 14px;
 }
-.tanggapan-box {
-  background: #f3f4f6;
-  border-left: 3px solid var(--primary-green);
-  padding: 8px 12px;
-  font-size: 0.83rem;
-  margin-bottom: 12px;
-  border-radius: 4px;
+
+.form-group label {
+  font-size: 13px;
+  font-weight: 600;
 }
-.card-actions {
+
+.form-group select,
+.form-group textarea {
+  padding: 10px 12px;
+  border: 1.5px solid #d0d4c5;
+  border-radius: 10px;
+  font-size: 13.5px;
+  outline: none;
+}
+
+.modal-actions {
   display: flex;
-  gap: 8px;
-  border-top: 1px solid #e5e7eb;
-  padding-top: 10px;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 12px;
 }
-.btn-edit {
-  padding: 5px 12px;
+
+.btn-batal {
+  background: #e5e8dc;
+  color: #0d261b;
   border: none;
-  border-radius: 6px;
-  font-size: 0.8rem;
+  padding: 9px 16px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.btn-kirim {
+  background: #406e49;
+  color: #ffffff;
+  border: none;
+  padding: 9px 18px;
+  border-radius: 8px;
   font-weight: 600;
   cursor: pointer;
-  background: #fef08a;
-  color: #854d0e;
 }
-.btn-delete {
-  padding: 5px 12px;
-  border: none;
-  border-radius: 6px;
-  font-size: 0.8rem;
-  font-weight: 600;
-  cursor: pointer;
-  background: #fee2e2;
-  color: #991b1b;
+
+.berita-date {
+  font-size: 12px;
+  color: #6d9492;
+  margin-bottom: 10px;
 }
-.cta-box {
-  text-align: center;
-  margin-top: 32px;
+
+.berita-full {
+  font-size: 14px;
+  line-height: 1.6;
 }
-.cta-box p {
-  margin-bottom: 12px;
-  font-size: 1.05rem;
-}
-@media (max-width: 768px) {
-  .news-grid {
+
+@media (max-width: 900px) {
+  .berita-grid,
+  .laporan-grid {
     grid-template-columns: 1fr;
   }
 }
