@@ -38,4 +38,14 @@ class Pengguna extends Authenticatable
             'password' => 'hashed',
         ];
     }
+
+        public function laporan()
+    {
+        return $this->hasMany(Laporan::class, 'id_user', 'id_user');
+    }
+
+    public function berita()
+    {
+        return $this->hasMany(Berita::class, 'id_user', 'id_user');
+    }
 }

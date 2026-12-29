@@ -15,7 +15,7 @@ return [
     |
     */
 
-   'paths' => ['login', 'register', 'dashboard', 'api/*'],
+'paths' => ['login', 'register', 'dashboard', 'laporan', 'laporan/*', 'berita', 'berita/*', 'api/*'],
 
     'allowed_methods' => ['*'],
 
